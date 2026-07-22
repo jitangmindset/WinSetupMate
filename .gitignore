@@ -1,0 +1,16 @@
+# Local logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Editor and operating-system metadata
+.idea/
+.vscode/
+*.user
+Thumbs.db
+.DS_Store
+
+# Local build output
+dist/
+artifacts/
+

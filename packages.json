@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "essentials": [
+    {
+      "key": "vcredist-modern",
+      "name": "Microsoft Visual C++ 2015–2022",
+      "description": "Актуальный общий runtime для большинства современных игр и программ. Устанавливаются 64- и 32-битная версии.",
+      "selected": true,
+      "installType": "winget",
+      "packageIdsByArch": {
+        "x64": [
+          "Microsoft.VCRedist.2015+.x64",
+          "Microsoft.VCRedist.2015+.x86"
+        ],
+        "arm64": [
+          "Microsoft.VCRedist.2015+.arm64",
+          "Microsoft.VCRedist.2015+.x64",
+          "Microsoft.VCRedist.2015+.x86"
+        ],
+        "x86": [
+          "Microsoft.VCRedist.2015+.x86"
+        ]
+      }
+    },
+    {
+      "key": "vcredist-2013",
+      "name": "Microsoft Visual C++ 2013",
+      "description": "Совместимость со старыми играми и приложениями, собранными в Visual Studio 2013.",
+      "selected": true,
+      "installType": "winget",
+      "packageIdsByArch": {
+        "x64": [
+          "Microsoft.VCRedist.2013.x64",
+          "Microsoft.VCRedist.2013.x86"
+        ],
+        "arm64": [
+          "Microsoft.VCRedist.2013.x64",
+          "Microsoft.VCRedist.2013.x86"
+        ],
+        "x86": [
+          "Microsoft.VCRedist.2013.x86"
+        ]
+      }
+    },
+    {
+      "key": "vcredist-2012",
+      "name": "Microsoft Visual C++ 2012",
+      "description": "Legacy runtime для программ и игр эпохи Visual Studio 2012.",
+      "selected": true,
+      "installType": "winget",
+      "packageIdsByArch": {
+        "x64": [
+          "Microsoft.VCRedist.2012.x64",
+          "Microsoft.VCRedist.2012.x86"
+        ],
+        "arm64": [
+          "Microsoft.VCRedist.2012.x64",
+          "Microsoft.VCRedist.2012.x86"
+        ],
+        "x86": [
+          "Microsoft.VCRedist.2012.x86"
+        ]
+      }
+    },
+    {
+      "key": "vcredist-2010",
+      "name": "Microsoft Visual C++ 2010",
+      "description": "Legacy runtime для старых игр; ставится параллельно новым версиям и не заменяет их.",
+      "selected": true,
+      "installType": "winget",
+      "packageIdsByArch": {
+        "x64": [
+          "Microsoft.VCRedist.2010.x64",
+          "Microsoft.VCRedist.2010.x86"
+        ],
+        "arm64": [
+          "Microsoft.VCRedist.2010.x64",
+          "Microsoft.VCRedist.2010.x86"
+        ],
+        "x86": [
+          "Microsoft.VCRedist.2010.x86"
+        ]
+      }
+    },
+    {
+      "key": "directx-legacy",
+      "name": "DirectX Legacy Runtime (June 2010)",
+      "description": "Добавляет D3DX9/10/11, XAudio 2.7 и другие библиотеки для старых игр. DirectX 12 обновляется самой Windows.",
+      "selected": true,
+      "installType": "winget",
+      "packageIds": [
+        "Microsoft.DirectX"
+      ]
+    },
+    {
+      "key": "dotnet-desktop-8",
+      "name": ".NET 8 Desktop Runtime",
+      "description": "Среда выполнения для Windows-приложений на .NET 8. Новые версии могут устанавливаться рядом.",
+      "selected": true,
+      "installType": "winget",
+      "packageIds": [
+        "Microsoft.DotNet.DesktopRuntime.8"
+      ]
+    }
+  ],
+  "browsers": [
+    {
+      "key": "edge",
+      "name": "Microsoft Edge",
+      "description": "Оставить встроенный браузер Windows; дополнительная установка не требуется.",
+      "selected": true,
+      "installType": "none"
+    },
+    {
+      "key": "chrome",
+      "name": "Google Chrome",
+      "description": "Популярный браузер на Chromium с синхронизацией Google.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Google.Chrome"
+      ]
+    },
+    {
+      "key": "firefox",
+      "name": "Mozilla Firefox",
+      "description": "Браузер на независимом движке Gecko с гибкими настройками приватности.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Mozilla.Firefox"
+      ]
+    },
+    {
+      "key": "brave",
+      "name": "Brave",
+      "description": "Chromium-браузер со встроенной блокировкой рекламы и трекеров.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Brave.Brave"
+      ]
+    },
+    {
+      "key": "opera",
+      "name": "Opera",
+      "description": "Chromium-браузер с боковой панелью и встроенными дополнительными функциями.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Opera.Opera"
+      ]
+    }
+  ],
+  "apps": [
+    {
+      "key": "telegram",
+      "name": "Telegram Desktop",
+      "description": "Официальный настольный клиент Telegram.",
+      "selected": true,
+      "installType": "winget",
+      "packageIds": [
+        "Telegram.TelegramDesktop"
+      ]
+    },
+    {
+      "key": "discord",
+      "name": "Discord",
+      "description": "Голосовое общение, сообщества и игровые каналы.",
+      "selected": true,
+      "installType": "winget",
+      "packageIds": [
+        "Discord.Discord"
+      ]
+    },
+    {
+      "key": "steam",
+      "name": "Steam",
+      "description": "Игровой магазин и клиент библиотеки Steam.",
+      "selected": true,
+      "installType": "winget",
+      "packageIds": [
+        "Valve.Steam"
+      ]
+    },
+    {
+      "key": "7zip",
+      "name": "7-Zip",
+      "description": "Лёгкий архиватор с поддержкой 7z, ZIP, RAR и других форматов.",
+      "selected": true,
+      "installType": "winget",
+      "packageIds": [
+        "7zip.7zip"
+      ]
+    }
+  ],
+  "vpn": [
+    {
+      "key": "v2raytun",
+      "name": "v2RayTUN",
+      "description": "Клиент для VLESS/VMess и других конфигураций. Потребуется собственная подписка или сервер.",
+      "selected": false,
+      "installType": "githubRelease",
+      "repository": "DigneZzZ/v2raytun",
+      "assetRegexByArch": {
+        "x64": "^v2RayTun_Setup\\.exe$",
+        "arm64": "^v2RayTun_Setup\\.exe$"
+      },
+      "interactive": true
+    },
+    {
+      "key": "happ",
+      "name": "Happ Proxy Utility",
+      "description": "Клиент на Xray Core. Сам по себе не предоставляет VPN-сервер — нужна конфигурация или подписка.",
+      "selected": false,
+      "installType": "githubRelease",
+      "repository": "Happ-proxy/happ-desktop",
+      "assetRegexByArch": {
+        "x64": "^setup-Happ\\.x64\\.exe$",
+        "arm64": "^setup-Happ\\.arm64\\.exe$"
+      },
+      "interactive": true
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell:
+    name: PowerShell and WPF smoke test
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Parse PowerShell source
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'WinSetupMate.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List Message, Extent
+            throw "PowerShell parser found $($errors.Count) error(s)."
+          }
+
+      - name: Validate package catalog
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass `
+            -File .\WinSetupMate.ps1 -ValidateOnly
+
+      - name: Run WPF and installation-plan dry run
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -STA `
+            -File .\WinSetupMate.ps1 -SmokeTest -DryRun -NoElevation
+
+      - name: Verify published file checksums
+        shell: powershell
+        run: |
+          foreach ($line in Get-Content .\SHA256SUMS.txt) {
+            if ($line -notmatch '^([0-9A-F]{64}) \*(.+)$') {
+              throw "Invalid checksum line: $line"
+            }
+            $actual = (Get-FileHash -LiteralPath $Matches[2] -Algorithm SHA256).Hash
+            if ($actual -ne $Matches[1]) {
+              throw "Checksum mismatch: $($Matches[2])"
+            }
+          }
+
