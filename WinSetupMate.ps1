@@ -10,7 +10,7 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 $script:AppName = 'WinSetupMate'
-$script:AppVersion = '1.0.0'
+$script:AppVersion = '1.1.0'
 $script:ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:CatalogPath = Join-Path $script:ScriptRoot 'packages.json'
 $script:CancelRequested = $false
@@ -38,6 +38,39 @@ function Get-SystemArchitecture {
     }
 }
 
+function Get-DisplayHardwareInfo {
+    $vendors = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $names = New-Object System.Collections.Generic.List[string]
+
+    try {
+        foreach ($adapter in @(Get-CimInstance Win32_VideoController -ErrorAction Stop)) {
+            $name = [string]$adapter.Name
+            $pnpId = [string]$adapter.PNPDeviceID
+            if (-not [string]::IsNullOrWhiteSpace($name)) { [void]$names.Add("GPU: $name") }
+            if ($pnpId -match 'VEN_10DE' -or $name -match 'NVIDIA') { [void]$vendors.Add('nvidia') }
+            if ($pnpId -match 'VEN_1002' -or $name -match 'AMD|Radeon') { [void]$vendors.Add('amd') }
+            if ($pnpId -match 'VEN_8086' -or $name -match 'Intel') { [void]$vendors.Add('intel') }
+        }
+    }
+    catch { }
+
+    try {
+        foreach ($processor in @(Get-CimInstance Win32_Processor -ErrorAction Stop)) {
+            $name = [string]$processor.Name
+            $manufacturer = [string]$processor.Manufacturer
+            if (-not [string]::IsNullOrWhiteSpace($name)) { [void]$names.Add("CPU: $name") }
+            if ($manufacturer -match 'Intel|GenuineIntel' -or $name -match 'Intel') { [void]$vendors.Add('intel') }
+            if ($manufacturer -match 'AMD|AuthenticAMD' -or $name -match 'AMD|Ryzen') { [void]$vendors.Add('amd') }
+        }
+    }
+    catch { }
+
+    return [pscustomobject]@{
+        Vendors = @($vendors)
+        Names = @($names | Select-Object -Unique)
+    }
+}
+
 function Test-HasProperty {
     param(
         [Parameter(Mandatory = $true)]$Object,
@@ -54,7 +87,7 @@ function Assert-Catalog {
     }
 
     $keys = @{}
-    foreach ($sectionName in @('essentials', 'browsers', 'apps', 'vpn')) {
+    foreach ($sectionName in @('essentials', 'browsers', 'apps', 'editors', 'passwordManagers', 'vpn', 'drivers')) {
         if (-not (Test-HasProperty $Catalog $sectionName)) {
             throw "packages.json: отсутствует раздел '$sectionName'."
         }
@@ -85,6 +118,18 @@ function Assert-Catalog {
                     throw "packages.json: отсутствует assetRegexByArch у '$($item.key)'."
                 }
             }
+            elseif ($item.installType -eq 'openUrl') {
+                if (-not (Test-HasProperty $item 'url')) {
+                    throw "packages.json: отсутствует url у '$($item.key)'."
+                }
+                $uri = $null
+                if (-not [Uri]::TryCreate([string]$item.url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https') {
+                    throw "packages.json: у '$($item.key)' разрешены только абсолютные HTTPS-адреса."
+                }
+                if ($uri.Host -notin @('www.nvidia.com', 'www.amd.com', 'www.intel.com')) {
+                    throw "packages.json: недоверенный host '$($uri.Host)' у '$($item.key)'."
+                }
+            }
             elseif ($item.installType -ne 'none') {
                 throw "packages.json: неизвестный installType '$($item.installType)'."
             }
@@ -93,6 +138,12 @@ function Assert-Catalog {
 
     if (@($Catalog.browsers).Count -lt 1) {
         throw 'packages.json: должен быть хотя бы один браузер.'
+    }
+    if (@($Catalog.browsers | Where-Object { $_.selected }).Count -ne 1) {
+        throw 'packages.json: ровно один браузер должен иметь selected = true.'
+    }
+    if (@($Catalog.passwordManagers | Where-Object { $_.selected }).Count -ne 1) {
+        throw 'packages.json: ровно один менеджер паролей должен иметь selected = true.'
     }
 }
 
@@ -103,6 +154,7 @@ if (-not (Test-Path -LiteralPath $script:CatalogPath -PathType Leaf)) {
 $script:Catalog = Get-Content -LiteralPath $script:CatalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
 Assert-Catalog $script:Catalog
 $script:Architecture = Get-SystemArchitecture
+$script:DisplayHardware = Get-DisplayHardwareInfo
 
 if ($ValidateOnly) {
     [pscustomobject]@{
@@ -112,7 +164,10 @@ if ($ValidateOnly) {
         Essentials = @($script:Catalog.essentials).Count
         Browsers = @($script:Catalog.browsers).Count
         Apps = @($script:Catalog.apps).Count
+        Editors = @($script:Catalog.editors).Count
+        PasswordManagers = @($script:Catalog.passwordManagers).Count
         VpnClients = @($script:Catalog.vpn).Count
+        DriverTools = @($script:Catalog.drivers).Count
         Result = 'OK'
     } | Format-List
     exit 0
@@ -212,11 +267,12 @@ $xaml = @'
                     <TextBlock x:Name="StepEssentials" Text="02  Компоненты" Margin="0,9" FontWeight="SemiBold"/>
                     <TextBlock x:Name="StepBrowser" Text="03  Браузер" Margin="0,9" FontWeight="SemiBold"/>
                     <TextBlock x:Name="StepApps" Text="04  Приложения" Margin="0,9" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="StepReview" Text="05  Проверка" Margin="0,9" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="StepProgress" Text="06  Установка" Margin="0,9" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="StepDrivers" Text="05  Драйверы" Margin="0,9" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="StepReview" Text="06  Проверка" Margin="0,9" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="StepProgress" Text="07  Установка" Margin="0,9" FontWeight="SemiBold"/>
                 </StackPanel>
                 <StackPanel Grid.Row="3">
-                    <TextBlock Text="v1.0.0" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="v1.1.0" Foreground="{StaticResource MutedBrush}"/>
                     <TextBlock Text="Логи: ProgramData\WinSetupMate" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Grid>
@@ -283,10 +339,32 @@ $xaml = @'
                         <StackPanel Margin="0,0,10,0">
                             <TextBlock Text="Общение, игры и инструменты" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
                             <StackPanel x:Name="AppsPanel"/>
+                            <TextBlock Text="Редакторы кода и IDE" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,10"/>
+                            <StackPanel x:Name="EditorsPanel"/>
+                            <TextBlock Text="Менеджер паролей" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,4"/>
+                            <TextBlock Text="Выберите один вариант. Varlune и KeePassXC хранят базу локально." Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="PasswordManagersPanel"/>
                             <TextBlock Text="VPN / proxy-клиенты" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,4"/>
                             <TextBlock Text="Клиент не включает сервер или подписку. Выберите только знакомый вам вариант." Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                             <StackPanel x:Name="VpnPanel"/>
                         </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <Grid x:Name="PageDrivers" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="14"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Background="{StaticResource CardBrush}" CornerRadius="12" Padding="18">
+                        <StackPanel>
+                            <TextBlock Text="Обнаруженное оборудование" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="DetectedHardwareText" Foreground="{StaticResource MutedBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="DriversPanel" Margin="0,0,10,0"/>
                     </ScrollViewer>
                 </Grid>
 
@@ -356,6 +434,7 @@ $script:Pages = @(
     (Find-Control 'PageEssentials'),
     (Find-Control 'PageBrowser'),
     (Find-Control 'PageApps'),
+    (Find-Control 'PageDrivers'),
     (Find-Control 'PageReview'),
     (Find-Control 'PageProgress')
 )
@@ -364,6 +443,7 @@ $script:StepLabels = @(
     (Find-Control 'StepEssentials'),
     (Find-Control 'StepBrowser'),
     (Find-Control 'StepApps'),
+    (Find-Control 'StepDrivers'),
     (Find-Control 'StepReview'),
     (Find-Control 'StepProgress')
 )
@@ -372,6 +452,7 @@ $script:PageTitles = @(
     'Системные компоненты',
     'Выберите браузер',
     'Выберите приложения',
+    'Драйверы оборудования',
     'Проверьте выбор',
     'Установка'
 )
@@ -379,9 +460,10 @@ $script:PageSubtitles = @(
     'Мастер проверит окружение и подготовит безопасные источники установки.',
     'Рекомендуемый набор закрывает современные программы и большинство старых игр.',
     'Будет установлен один выбранный браузер. Браузер по умолчанию Windows попросит выбрать отдельно.',
-    'Можно выбрать любое количество программ. Уже установленные пакеты будут пропущены или обновлены.',
+    'Можно выбрать приложения, редакторы и один менеджер паролей. Уже установленные пакеты будут обновлены или пропущены.',
+    'Показаны только инструменты производителей, обнаруженных по CPU и видеокартам.',
     'Ничего не начнётся, пока вы не нажмёте «Установить».',
-    'Не выключайте компьютер. Отдельные VPN-установщики могут запросить подтверждение.'
+    'Не выключайте компьютер. Отдельные GitHub-установщики могут запросить подтверждение.'
 )
 $script:CurrentPage = 0
 $script:SelectionControls = @{}
@@ -390,7 +472,8 @@ $script:BrowserItemsByKey = @{}
 function New-SelectionCard {
     param(
         [Parameter(Mandatory = $true)]$Item,
-        [switch]$Radio
+        [switch]$Radio,
+        [string]$RadioGroup = 'DefaultChoice'
     )
 
     $border = New-Object System.Windows.Controls.Border
@@ -409,7 +492,7 @@ function New-SelectionCard {
 
     if ($Radio) {
         $selector = New-Object System.Windows.Controls.RadioButton
-        $selector.GroupName = 'BrowserChoice'
+        $selector.GroupName = $RadioGroup
     }
     else {
         $selector = New-Object System.Windows.Controls.CheckBox
@@ -417,6 +500,14 @@ function New-SelectionCard {
     $selector.IsChecked = [bool]$Item.selected
     $selector.Tag = [string]$Item.key
     $selector.VerticalAlignment = [Windows.VerticalAlignment]::Center
+    $isSupported = $true
+    if ($Item.installType -eq 'githubRelease' -and (Test-HasProperty $Item 'assetRegexByArch')) {
+        $isSupported = $null -ne $Item.assetRegexByArch.PSObject.Properties[$script:Architecture]
+        if (-not $isSupported) {
+            $selector.IsChecked = $false
+            $selector.IsEnabled = $false
+        }
+    }
     [Windows.Controls.Grid]::SetColumn($selector, 0)
     [void]$grid.Children.Add($selector)
 
@@ -428,6 +519,9 @@ function New-SelectionCard {
     $title.FontWeight = [Windows.FontWeights]::SemiBold
     $description = New-Object System.Windows.Controls.TextBlock
     $description.Text = [string]$Item.description
+    if (-not $isSupported) {
+        $description.Text += " Недоступно для архитектуры $($script:Architecture)."
+    }
     $description.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#93A4C7')
     $description.TextWrapping = [Windows.TextWrapping]::Wrap
     $description.Margin = New-Object System.Windows.Thickness(0, 5, 0, 0)
@@ -440,6 +534,17 @@ function New-SelectionCard {
     return $border
 }
 
+function Test-DriverMatchesHardware {
+    param([Parameter(Mandatory = $true)]$Item)
+
+    if (@($script:DisplayHardware.Vendors).Count -eq 0) { return $true }
+    if (-not (Test-HasProperty $Item 'vendors')) { return $true }
+    foreach ($vendor in @($Item.vendors)) {
+        if (@($script:DisplayHardware.Vendors) -contains [string]$vendor) { return $true }
+    }
+    return $false
+}
+
 $essentialsPanel = Find-Control 'EssentialsPanel'
 foreach ($item in @($script:Catalog.essentials)) {
     [void]$essentialsPanel.Children.Add((New-SelectionCard -Item $item))
@@ -448,7 +553,7 @@ foreach ($item in @($script:Catalog.essentials)) {
 $browsersPanel = Find-Control 'BrowsersPanel'
 foreach ($item in @($script:Catalog.browsers)) {
     $script:BrowserItemsByKey[[string]$item.key] = $item
-    [void]$browsersPanel.Children.Add((New-SelectionCard -Item $item -Radio))
+    [void]$browsersPanel.Children.Add((New-SelectionCard -Item $item -Radio -RadioGroup 'BrowserChoice'))
 }
 
 $appsPanel = Find-Control 'AppsPanel'
@@ -456,9 +561,36 @@ foreach ($item in @($script:Catalog.apps)) {
     [void]$appsPanel.Children.Add((New-SelectionCard -Item $item))
 }
 
+$editorsPanel = Find-Control 'EditorsPanel'
+foreach ($item in @($script:Catalog.editors)) {
+    [void]$editorsPanel.Children.Add((New-SelectionCard -Item $item))
+}
+
+$passwordManagersPanel = Find-Control 'PasswordManagersPanel'
+foreach ($item in @($script:Catalog.passwordManagers)) {
+    [void]$passwordManagersPanel.Children.Add((New-SelectionCard -Item $item -Radio -RadioGroup 'PasswordManagerChoice'))
+}
+
 $vpnPanel = Find-Control 'VpnPanel'
 foreach ($item in @($script:Catalog.vpn)) {
     [void]$vpnPanel.Children.Add((New-SelectionCard -Item $item))
+}
+
+$detectedHardwareText = Find-Control 'DetectedHardwareText'
+if (@($script:DisplayHardware.Names).Count -gt 0) {
+    $detectedHardwareText.Text = @($script:DisplayHardware.Names) -join [Environment]::NewLine
+}
+else {
+    $detectedHardwareText.Text = 'Автоматическое определение не удалось. Показаны все официальные инструменты производителей.'
+}
+
+$driversPanel = Find-Control 'DriversPanel'
+foreach ($item in @($script:Catalog.drivers)) {
+    $card = New-SelectionCard -Item $item
+    if (-not (Test-DriverMatchesHardware $item)) {
+        $card.Visibility = [Windows.Visibility]::Collapsed
+    }
+    [void]$driversPanel.Children.Add($card)
 }
 
 function Get-SelectedBrowser {
@@ -521,7 +653,10 @@ function Get-InstallTasks {
         [void]$logicalItems.Add($browser)
     }
     foreach ($item in (Get-SelectedFromSection $script:Catalog.apps)) { [void]$logicalItems.Add($item) }
+    foreach ($item in (Get-SelectedFromSection $script:Catalog.editors)) { [void]$logicalItems.Add($item) }
+    foreach ($item in (Get-SelectedFromSection $script:Catalog.passwordManagers)) { [void]$logicalItems.Add($item) }
     foreach ($item in (Get-SelectedFromSection $script:Catalog.vpn)) { [void]$logicalItems.Add($item) }
+    foreach ($item in (Get-SelectedFromSection $script:Catalog.drivers)) { [void]$logicalItems.Add($item) }
 
     foreach ($item in @($logicalItems)) {
         if ($item.installType -eq 'winget') {
@@ -538,6 +673,14 @@ function Get-InstallTasks {
             [void]$tasks.Add([pscustomobject]@{
                 Name = [string]$item.name
                 Type = 'githubRelease'
+                PackageId = $null
+                Item = $item
+            })
+        }
+        elseif ($item.installType -eq 'openUrl') {
+            [void]$tasks.Add([pscustomobject]@{
+                Name = [string]$item.name
+                Type = 'openUrl'
                 PackageId = $null
                 Item = $item
             })
@@ -578,6 +721,26 @@ function Update-Review {
     else { foreach ($item in $apps) { [void]$lines.Add("  • $($item.name)") } }
 
     [void]$lines.Add('')
+    [void]$lines.Add('РЕДАКТОРЫ КОДА И IDE')
+    $editors = Get-SelectedFromSection $script:Catalog.editors
+    if (@($editors).Count -eq 0) { [void]$lines.Add('  — ничего не выбрано') }
+    else { foreach ($item in $editors) { [void]$lines.Add("  • $($item.name)") } }
+
+    [void]$lines.Add('')
+    [void]$lines.Add('МЕНЕДЖЕР ПАРОЛЕЙ')
+    $passwordManagers = Get-SelectedFromSection $script:Catalog.passwordManagers
+    $passwordManager = @($passwordManagers | Select-Object -First 1)
+    if ($passwordManager.Count -eq 0 -or $passwordManager[0].installType -eq 'none') {
+        [void]$lines.Add('  — не устанавливать')
+    }
+    elseif ($passwordManager[0].installType -eq 'githubRelease') {
+        [void]$lines.Add("  • $($passwordManager[0].name) — GitHub: $($passwordManager[0].repository)")
+    }
+    else {
+        [void]$lines.Add("  • $($passwordManager[0].name)")
+    }
+
+    [void]$lines.Add('')
     [void]$lines.Add('VPN / PROXY-КЛИЕНТЫ')
     $vpn = Get-SelectedFromSection $script:Catalog.vpn
     if (@($vpn).Count -eq 0) { [void]$lines.Add('  — ничего не выбрано') }
@@ -588,13 +751,19 @@ function Update-Review {
     }
 
     [void]$lines.Add('')
+    [void]$lines.Add('ДРАЙВЕРЫ')
+    $drivers = Get-SelectedFromSection $script:Catalog.drivers
+    if (@($drivers).Count -eq 0) { [void]$lines.Add('  — использовать Windows Update') }
+    else { foreach ($item in $drivers) { [void]$lines.Add("  • $($item.name)") } }
+
+    [void]$lines.Add('')
     [void]$lines.Add("Архитектура: $($script:Architecture). Задач установки: $(@(Get-InstallTasks).Count).")
-    [void]$lines.Add('WinGet устанавливает пакеты в тихом режиме. Установщики VPN-клиентов откроются отдельно, чтобы вы видели их запросы и условия.')
+    [void]$lines.Add('WinGet устанавливает пакеты в тихом режиме. GitHub-установщики откроются отдельно, а для некоторых драйверов мастер откроет официальный сайт производителя.')
     (Find-Control 'ReviewText').Text = $lines -join [Environment]::NewLine
 }
 
 function Show-Page {
-    param([ValidateRange(0, 5)][int]$Index)
+    param([ValidateRange(0, 6)][int]$Index)
 
     for ($i = 0; $i -lt $script:Pages.Count; $i++) {
         $script:Pages[$i].Visibility = if ($i -eq $Index) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
@@ -609,13 +778,13 @@ function Show-Page {
     $script:CurrentPage = $Index
     $script:PageTitle.Text = $script:PageTitles[$Index]
     $script:PageSubtitle.Text = $script:PageSubtitles[$Index]
-    $script:BackButton.IsEnabled = ($Index -gt 0 -and $Index -lt 5 -and -not $script:InstallationRunning)
+    $script:BackButton.IsEnabled = ($Index -gt 0 -and $Index -lt 6 -and -not $script:InstallationRunning)
 
-    if ($Index -eq 4) {
+    if ($Index -eq 5) {
         Update-Review
         $script:NextButton.Content = 'Установить'
     }
-    elseif ($Index -eq 5) {
+    elseif ($Index -eq 6) {
         $script:BackButton.Visibility = [Windows.Visibility]::Collapsed
         $script:NextButton.Content = if ($script:InstallationFinished) { 'Закрыть' } else { 'Установка…' }
         $script:NextButton.IsEnabled = $script:InstallationFinished
@@ -794,6 +963,7 @@ function Get-GitHubReleaseAsset {
         Name = [string]$asset.name
         Size = [long]$asset.size
         Url = [string]$asset.browser_download_url
+        Digest = if (Test-HasProperty $asset 'digest') { [string]$asset.digest } else { $null }
     }
 }
 
@@ -891,9 +1061,22 @@ function Invoke-GitHubReleaseInstall {
         Write-UiLog "Найдена версия $($asset.Version): $($asset.Name)"
         $downloadDirectory = Get-SafeDownloadDirectory
         $safeName = [IO.Path]::GetFileName($asset.Name)
-        $destination = Join-Path $downloadDirectory ("{0}-{1}-{2}" -f $Task.Item.key, $asset.Version, $safeName)
+        $safeVersion = ([string]$asset.Version) -replace '[^A-Za-z0-9._-]', '_'
+        $destination = Join-Path $downloadDirectory ("{0}-{1}-{2}" -f $Task.Item.key, $safeVersion, $safeName)
         Save-RemoteFile -Url $asset.Url -Destination $destination -ExpectedSize $asset.Size
         Write-FileLog "Downloaded: $($asset.Url) -> $destination"
+
+        if (-not [string]::IsNullOrWhiteSpace($asset.Digest)) {
+            if ($asset.Digest -notmatch '^sha256:([0-9a-fA-F]{64})$') {
+                throw "GitHub вернул неподдерживаемый digest: $($asset.Digest)"
+            }
+            $expectedHash = $Matches[1].ToUpperInvariant()
+            $actualHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+            if ($actualHash -ne $expectedHash) {
+                throw 'SHA-256 загруженного файла не совпадает с digest GitHub Release.'
+            }
+            Write-UiLog 'SHA-256 совпадает с digest GitHub Release.'
+        }
 
         $signature = Get-AuthenticodeSignature -LiteralPath $destination
         if ($signature.Status -eq 'Valid') {
@@ -928,9 +1111,29 @@ function Invoke-GitHubReleaseInstall {
     }
 }
 
+function Invoke-OpenUrlTask {
+    param([Parameter(Mandatory = $true)]$Task)
+
+    if ($DryRun) {
+        Start-Sleep -Milliseconds 250
+        return [pscustomobject]@{ Success = $true; Message = "DRY RUN: открыть $($Task.Item.url)" }
+    }
+
+    try {
+        Start-Process ([string]$Task.Item.url) | Out-Null
+        Write-FileLog "Opened vendor URL: $($Task.Item.url)"
+        return [pscustomobject]@{ Success = $true; Message = 'официальная страница производителя открыта' }
+    }
+    catch {
+        return [pscustomobject]@{ Success = $false; Message = $_.Exception.Message }
+    }
+}
+
 function Start-Installation {
+    $tasks = @(Get-InstallTasks)
     $winget = Get-Command 'winget.exe' -ErrorAction SilentlyContinue
-    if ($null -eq $winget -and -not $DryRun) {
+    $requiresWinget = @($tasks | Where-Object { $_.Type -eq 'winget' }).Count -gt 0
+    if ($requiresWinget -and $null -eq $winget -and -not $DryRun) {
         [Windows.MessageBox]::Show(
             'WinGet не найден. Установите Microsoft App Installer и перезапустите мастер.',
             $script:AppName,
@@ -940,7 +1143,6 @@ function Start-Installation {
         return
     }
 
-    $tasks = @(Get-InstallTasks)
     if ($tasks.Count -eq 0) {
         $answer = [Windows.MessageBox]::Show(
             'Не выбрано ни одной задачи установки. Всё равно открыть Windows Update и завершить?',
@@ -958,7 +1160,7 @@ function Start-Installation {
     (Find-Control 'ProgressLogText').Clear()
     (Find-Control 'CancelInstallButton').IsEnabled = $true
     (Find-Control 'OpenLogButton').Visibility = [Windows.Visibility]::Collapsed
-    Show-Page 5
+    Show-Page 6
     Write-UiLog "Начало установки. Задач: $($tasks.Count)."
 
     $successCount = 0
@@ -968,16 +1170,19 @@ function Start-Installation {
         if ($script:CancelRequested) { break }
         $completedCount++
         (Find-Control 'CurrentTaskText').Text = "$($task.Name)"
-        $detail = if ($task.Type -eq 'winget') { $task.PackageId } else { $task.Item.repository }
+        $detail = switch ($task.Type) {
+            'winget' { $task.PackageId }
+            'githubRelease' { $task.Item.repository }
+            'openUrl' { ([Uri]$task.Item.url).Host }
+        }
         (Find-Control 'ProgressSummaryText').Text = "Задача $completedCount из $($tasks.Count): $detail"
         (Find-Control 'InstallProgressBar').Value = if ($tasks.Count -gt 0) { (($completedCount - 1) / $tasks.Count) * 100 } else { 0 }
         Write-UiLog "Установка: $($task.Name) [$detail]"
 
-        if ($task.Type -eq 'winget') {
-            $result = Invoke-WingetInstall $task
-        }
-        else {
-            $result = Invoke-GitHubReleaseInstall $task
+        switch ($task.Type) {
+            'winget' { $result = Invoke-WingetInstall $task }
+            'githubRelease' { $result = Invoke-GitHubReleaseInstall $task }
+            'openUrl' { $result = Invoke-OpenUrlTask $task }
         }
 
         if ($result.Success) {
@@ -1054,7 +1259,7 @@ $script:BackButton.Add_Click({
 })
 
 $script:NextButton.Add_Click({
-    if ($script:InstallationFinished -and $script:CurrentPage -eq 5) {
+    if ($script:InstallationFinished -and $script:CurrentPage -eq 6) {
         $script:Window.Close()
         return
     }
@@ -1064,11 +1269,11 @@ $script:NextButton.Add_Click({
         [Windows.MessageBox]::Show('Выберите браузер или вариант Microsoft Edge.', $script:AppName, 'OK', 'Information') | Out-Null
         return
     }
-    if ($script:CurrentPage -eq 4) {
+    if ($script:CurrentPage -eq 5) {
         Start-Installation
         return
     }
-    if ($script:CurrentPage -lt 5) {
+    if ($script:CurrentPage -lt 6) {
         Show-Page ($script:CurrentPage + 1)
     }
 })
@@ -1119,19 +1324,19 @@ Show-Page 0
 
 if ($SmokeTest) {
     $requiredControls = @(
-        'PageWelcome', 'PageEssentials', 'PageBrowser', 'PageApps', 'PageReview', 'PageProgress',
-        'EssentialsPanel', 'BrowsersPanel', 'AppsPanel', 'VpnPanel', 'ReviewText', 'ProgressLogText'
+        'PageWelcome', 'PageEssentials', 'PageBrowser', 'PageApps', 'PageDrivers', 'PageReview', 'PageProgress',
+        'EssentialsPanel', 'BrowsersPanel', 'AppsPanel', 'EditorsPanel', 'PasswordManagersPanel',
+        'VpnPanel', 'DriversPanel', 'DetectedHardwareText', 'ReviewText', 'ProgressLogText'
     )
     foreach ($name in $requiredControls) { [void](Find-Control $name) }
     $defaultTasks = @(Get-InstallTasks)
     $dryRunTaskCount = 0
     if ($DryRun) {
         foreach ($task in $defaultTasks) {
-            $result = if ($task.Type -eq 'winget') {
-                Invoke-WingetInstall $task
-            }
-            else {
-                Invoke-GitHubReleaseInstall $task
+            $result = switch ($task.Type) {
+                'winget' { Invoke-WingetInstall $task }
+                'githubRelease' { Invoke-GitHubReleaseInstall $task }
+                'openUrl' { Invoke-OpenUrlTask $task }
             }
             if (-not $result.Success) {
                 throw "Dry-run завершился ошибкой для '$($task.Name)': $($result.Message)"

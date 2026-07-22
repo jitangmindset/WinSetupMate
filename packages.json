@@ -194,6 +194,89 @@
       ]
     }
   ],
+  "editors": [
+    {
+      "key": "vscode",
+      "name": "Visual Studio Code",
+      "description": "Популярный редактор Microsoft с расширениями, терминалом и поддержкой большинства языков.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Microsoft.VisualStudioCode"
+      ]
+    },
+    {
+      "key": "cursor",
+      "name": "Cursor",
+      "description": "Редактор на базе VS Code со встроенными AI-инструментами для разработки.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Anysphere.Cursor"
+      ]
+    },
+    {
+      "key": "vscodium",
+      "name": "VSCodium",
+      "description": "Свободная сборка редактора VS Code без телеметрии Microsoft.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "VSCodium.VSCodium"
+      ]
+    },
+    {
+      "key": "notepad-plus-plus",
+      "name": "Notepad++",
+      "description": "Быстрый текстовый редактор с подсветкой синтаксиса и плагинами.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Notepad++.Notepad++"
+      ]
+    },
+    {
+      "key": "jetbrains-toolbox",
+      "name": "JetBrains Toolbox",
+      "description": "Менеджер IDE JetBrains: IntelliJ IDEA, PyCharm, WebStorm, Rider и других.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "JetBrains.Toolbox"
+      ]
+    }
+  ],
+  "passwordManagers": [
+    {
+      "key": "password-manager-none",
+      "name": "Не устанавливать менеджер паролей",
+      "description": "Оставить выбор менеджера паролей на потом.",
+      "selected": true,
+      "installType": "none"
+    },
+    {
+      "key": "varlune",
+      "name": "Varlune",
+      "description": "Ваш локальный менеджер паролей. Скачивается из jitangmindset/varlune; проект не проходил независимый аудит, а Windows-сборка пока не подписана.",
+      "selected": false,
+      "installType": "githubRelease",
+      "repository": "jitangmindset/varlune",
+      "assetRegexByArch": {
+        "x64": "^Varlune-Setup-[0-9]+(?:\\.[0-9]+)*-x64\\.exe$"
+      },
+      "interactive": true
+    },
+    {
+      "key": "keepassxc",
+      "name": "KeePassXC",
+      "description": "Открытый офлайн-менеджер паролей с локальной зашифрованной базой KeePass.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "KeePassXCTeam.KeePassXC"
+      ]
+    }
+  ],
   "vpn": [
     {
       "key": "v2raytun",
@@ -220,6 +303,43 @@
         "arm64": "^setup-Happ\\.arm64\\.exe$"
       },
       "interactive": true
+    }
+  ],
+  "drivers": [
+    {
+      "key": "nvidia-driver-tool",
+      "name": "NVIDIA App и драйверы",
+      "description": "Открыть официальную NVIDIA App для определения и установки подходящего Game Ready или Studio Driver.",
+      "selected": false,
+      "installType": "openUrl",
+      "url": "https://www.nvidia.com/en-us/software/nvidia-app/",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "key": "amd-driver-tool",
+      "name": "AMD Auto-Detect and Install",
+      "description": "Открыть официальный AMD Auto-Detect для Radeon Graphics и Ryzen Chipset Drivers.",
+      "selected": false,
+      "installType": "openUrl",
+      "url": "https://www.amd.com/en/support/download/drivers.html",
+      "vendors": [
+        "amd"
+      ]
+    },
+    {
+      "key": "intel-driver-tool",
+      "name": "Intel Driver & Support Assistant",
+      "description": "Установить официальный Intel DSA, который определит подходящие обновления Intel.",
+      "selected": false,
+      "installType": "winget",
+      "packageIds": [
+        "Intel.IntelDriverAndSupportAssistant"
+      ],
+      "vendors": [
+        "intel"
+      ]
     }
   ]
 }
